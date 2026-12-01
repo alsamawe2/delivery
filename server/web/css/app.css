@@ -182,3 +182,5 @@
 .hero a.btn,a.btn.primary{color:#fff}
 .profrow{border:1px solid var(--line);border-radius:16px;padding:10px 12px;margin-bottom:8px;background:var(--surface)}
 .profrow .row{margin-top:8px}
+
+.hero .iconb.on{background:#fff;color:var(--hero1)}

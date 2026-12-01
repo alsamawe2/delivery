@@ -1,0 +1,9 @@
+{
+  "name": "send-push-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "tsc handler.ts --target es2022 --module es2022 --strict --lib es2022,dom --outDir out && node tests/handler.test.mjs"
+  },
+  "devDependencies": { "typescript": "^5.4.0" }
+}

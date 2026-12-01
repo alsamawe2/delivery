@@ -1,13 +1,14 @@
 // تطبيق المندوب: طلباته، تغيير الحالة، الاتصال، وإرسال الموقع
-import { sb, $, esc, fmt, tstr, ago, sod, byId, pill, icon, toast, copy, beep, notify, heroHtml, ACTIVE, ST, NEXT, VEH } from './lib.js';
+import { sb, $, esc, fmt, tstr, ago, sod, byId, pill, icon, toast, copy, beep, notify, heroHtml, setPushActive, ACTIVE, ST, NEXT, VEH } from './lib.js';
 import { boot, logout } from './auth.js';
+import { pushState, enablePush, disablePush, syncPush, pushHint } from './push.js';
 import { S, onChange, loadDriver, refreshDriver, hooks, dbal, rpc } from './store.js';
 
 const root = $('root');
 const money = (n) => fmt(n) + ' ' + esc(S.cfg.currency);
 const collected = (o) => (o.payment === 'prepaid' ? +o.fee || 0 : (+o.price || 0) + (+o.fee || 0));
 const driverPay = (o) => Math.round((+o.fee || 0) * S.cfg.driverShare / 100);
-let me = null, gps = { state: 'off', watch: null, last: 0 }, ready = false;
+let pushSt = 'off', me = null, gps = { state: 'off', watch: null, last: 0 }, ready = false;
 
 function stopGps() { if (gps.watch != null) navigator.geolocation.clearWatch(gps.watch); gps = { state: 'off', watch: null, last: 0 }; }
 function startGps() {
@@ -39,8 +40,11 @@ function render() {
       ${nx ? `<button type="button" class="btn primary block" data-act="next" data-id="${o.id}">${nx[1]}</button>` : ''}</div>`; }).join('')
     || '<div class="empty">لا توجد طلبات حالياً. اترك الصفحة مفتوحة وستصلك الطلبات تلقائياً.</div>';
   const areaOpts = '<option value="">منطقتي الحالية</option>' + S.areas.map((a) => `<option value="${a.id}"${d.areaId === a.id ? ' selected' : ''}>${esc(a.name)}</option>`).join('');
+  const pushCard = pushSt === 'on'
+    ? `<div class="row sm muted" style="margin-bottom:10px">${icon('bell')}<span class="grow">تنبيهات الطلبات مفعّلة على هذا الجهاز</span><button type="button" class="btn s" data-act="push">إيقاف</button></div>`
+    : `<div class="panel"><b>تنبيهات الطلبات</b><p class="sm muted" style="margin:4px 0 10px">${esc(pushHint(pushSt))} لتصلك الطلبات الجديدة حتى والتطبيق مغلق.</p>${pushSt === 'off' ? '<button type="button" class="btn primary block" data-act="push">تفعيل التنبيهات</button>' : ''}</div>`;
   root.innerHTML = `<div style="max-width:520px;margin:0 auto;padding-block:14px calc(24px + env(safe-area-inset-bottom,0px))">
-    ${heroHtml(esc(c.name), esc(d.name), '<button type="button" class="btn s" data-act="logout">خروج</button>')}
+    ${heroHtml(esc(c.name), esc(d.name), '<button type="button" class="btn s" data-act="logout">خروج</button>')}${pushCard}
     <div class="row" style="margin-bottom:6px"><button type="button" class="btn grow ${d.online ? '' : 'primary'}" data-act="toggle"><span class="live${d.online ? '' : ' off'}"><i></i></span>${d.online ? 'متصل · اضغط للإيقاف' : 'غير متصل · اضغط للاتصال'}</button>
     <select id="dloc" style="max-width:48%">${areaOpts}</select></div>
     <div class="sm muted" id="gpsst" style="margin-bottom:12px">${d.online ? gpsText() : 'اتصل ليبدأ إرسال موقعك للإدارة'}</div>
@@ -50,6 +54,11 @@ function render() {
 }
 
 const ACT = {
+  async push() {
+    if (pushSt === 'on') { await disablePush(); toast('تم إيقاف التنبيهات'); }
+    else { try { await enablePush(); toast('تم تفعيل التنبيهات'); } catch (e) { toast('تعذر تفعيل التنبيهات: ' + (e.message || e), true); } }
+    await refreshPush();
+  },
   logout: async () => { stopGps(); await logout(); },
   copy: (d) => copy(d.txt),
   async toggle() { const d = S.drivers[0], ok = await rpc('driver_set_online', { p_online: !d.online }); if (ok) { if (!d.online) startGps(); else stopGps(); } },
@@ -57,9 +66,10 @@ const ACT = {
 };
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]'); if (!el) return; const f = ACT[el.dataset.act]; if (f) f(el.dataset);
-  if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
 });
 document.addEventListener('change', (e) => { if (e.target.id === 'dloc') rpc('driver_set_area', { p_area: e.target.value || null }); });
+
+async function refreshPush() { pushSt = await pushState(); setPushActive(pushSt === 'on'); render(); }
 
 (async function main() {
   const r = await boot(root, { allow: ['driver'], home: '../', title: 'تطبيق المندوب' });
@@ -72,6 +82,7 @@ document.addEventListener('change', (e) => { if (e.target.id === 'dloc') rpc('dr
     if (!prev || prev.driverId !== o.driverId) { toast('طلب جديد #' + o.no); beep(); notify('طلب جديد #' + o.no, (o.areaName || '') + ' · ' + o.customer); }
   };
   ready = true; onChange(render); render();
+  refreshPush(); syncPush();
   if (S.drivers[0].online) startGps();
   // يزامن الطلبات التي سُحبت من المندوب (لا يصله تحديث لها)
   setInterval(() => { refreshDriver().catch(() => {}); }, 60000);

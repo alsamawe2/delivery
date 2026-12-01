@@ -1,0 +1,6 @@
+# يستخدمه Supabase CLI عند نشر الدوال: supabase functions deploy send-push
+project_id = "samawa-delivery"
+
+[functions.send-push]
+# الحماية بسر مشترك في الترويسة x-webhook-secret، وليس بـ JWT
+verify_jwt = false

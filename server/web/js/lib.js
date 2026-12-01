@@ -25,6 +25,7 @@ const IC = {
   clock: 'M12 22a10 10 0 100-20 10 10 0 000 20zM12 6v6l4 2', menu: 'M4 6h16M4 12h16M4 18h16', plus: 'M12 5v14M5 12h14', copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   check: 'M5 13l4 4L19 7', truck: 'M2 6h11v10H2zM13 9h5l4 4v3h-9zM6 19a2 2 0 100-4 2 2 0 000 4zM17 19a2 2 0 100-4 2 2 0 000 4z',
   signal: 'M5 12a10 10 0 0114 0M8 15a6 6 0 018 0M12 19v.01', moon: 'M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z',
+  bell: 'M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 00-4-5.7V5a2 2 0 10-4 0v.3A6 6 0 006 11v3.2c0 .5-.2 1-.6 1.4L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9',
   users: 'M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8zM22 21v-2a4 4 0 00-3-3.9M16 3.1a4 4 0 010 7.8'
 };
 export const icon = (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[n]}"/></svg>`;
@@ -61,7 +62,10 @@ export function beep() {
     [0, 0.22].forEach((t) => { const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = 880; g.gain.value = 0.15; o.connect(g); g.connect(actx.destination); o.start(actx.currentTime + t); o.stop(actx.currentTime + t + 0.15); });
   } catch (e) { /* الصوت غير متاح */ }
 }
+export let pushActive = false;
+export const setPushActive = (v) => { pushActive = !!v; };
 export function notify(title, body) {
+  if (pushActive) return; // التنبيه يصل عبر Web Push
   try { if ('Notification' in window && Notification.permission === 'granted') new Notification(title, { body }); } catch (e) { /* غير مدعوم */ }
   if (navigator.vibrate) navigator.vibrate([150, 80, 150]);
 }

@@ -14,7 +14,7 @@
       shops: [{ id: 's1', name: 'مطعم الفرات', owner: 'أبو علي', phone: '0780', address: '', area_id: 'a2', commission: 10, active: true, notes: '', created_at: new Date().toISOString() }],
       drivers: [{ id: 'd1', user_id: 'u-driver', name: 'علي كاظم', phone: '0772', vehicle: 'bike', plate: '123', rental: false, active: true, online: false, area_id: 'a1', notes: '', lat: null, lng: null, pinged_at: null, created_at: new Date().toISOString() },
         { id: 'd2', user_id: null, name: 'حيدر جواد', phone: '0774', vehicle: 'tuktuk', plate: '', rental: false, active: true, online: true, area_id: 'a2', notes: '', lat: 31.33, lng: 45.285, pinged_at: new Date().toISOString(), created_at: new Date().toISOString() }],
-      orders: [], settlements: [], complaints: [], audit_logs: [] };
+      orders: [], settlements: [], complaints: [], audit_logs: [], push_subscriptions: [] };
   }
   const save = () => localStorage.setItem(KEY, JSON.stringify(DB));
   const sess = () => JSON.parse(sessionStorage.getItem('fsess') || 'null');
@@ -101,6 +101,9 @@
       if (a.p_role === 'driver') { if (a.p_driver) DB.drivers.find((d) => d.id === a.p_driver).user_id = a.p_user; else if (!DB.drivers.some((d) => d.user_id === a.p_user)) { const d = { id: rid(), user_id: a.p_user, name: p.full_name, phone: p.phone, vehicle: 'bike', plate: '', rental: false, active: true, online: false, area_id: null, notes: '', created_at: new Date().toISOString() }; DB.drivers.push(d); emit('drivers', 'INSERT', d); } } save(); return null; },
     driver_advance: (a) => { const d = myDriver(), o = DB.orders.find((x) => x.id === a.p_order); if (!o || !d || o.driver_id !== d.id) throw { code: '42501', message: 'الطلب غير مسند إليك' };
       const nx = { accepted: 'picked', picked: 'delivering', delivering: 'delivered' }[o.status]; const old = JSON.parse(JSON.stringify(o)); o.status = nx; orderTrigger(o, old); save(); emit('orders', 'UPDATE', o, old); return nx; },
+    register_push: (a) => { if (!me() || myRole() === 'pending') return null; const ex = DB.push_subscriptions.find((x) => x.endpoint === a.p_endpoint);
+      if (ex) Object.assign(ex, { user_id: me(), p256dh: a.p_p256dh, auth: a.p_auth }); else DB.push_subscriptions.push({ id: rid(), user_id: me(), endpoint: a.p_endpoint, p256dh: a.p_p256dh, auth: a.p_auth }); save(); return null; },
+    unregister_push: (a) => { DB.push_subscriptions = DB.push_subscriptions.filter((x) => !(x.endpoint === a.p_endpoint && x.user_id === me())); save(); return null; },
     driver_set_online: (a) => { const d = myDriver(); d.online = a.p_online; save(); emit('drivers', 'UPDATE', d); return null; },
     driver_set_area: (a) => { const d = myDriver(); d.area_id = a.p_area; save(); emit('drivers', 'UPDATE', d); return null; },
     driver_ping: (a) => { const d = myDriver(); d.lat = a.p_lat; d.lng = a.p_lng; d.pinged_at = new Date().toISOString(); save(); emit('drivers', 'UPDATE', d); return null; },

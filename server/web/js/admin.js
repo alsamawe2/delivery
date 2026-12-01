@@ -1,7 +1,8 @@
 // لوحة الإدارة: طلبات، مندوبين، محلات، مناطق، حسابات، تقارير، شكاوى، مستخدمين، إعدادات
-import { sb, $, esc, fmt, tstr, dstr, ago, sod, byId, pill, pad4, icon, toast, copy, beep, notify, heroHtml, toggleTheme,
+import { sb, $, esc, fmt, tstr, dstr, ago, sod, byId, pill, pad4, icon, toast, copy, beep, notify, heroHtml, toggleTheme, setPushActive,
   ACTIVE, ST, STORDER, NEXT, VEH } from './lib.js';
 import { boot, logout } from './auth.js';
+import { pushState, enablePush, disablePush, syncPush, pushHint } from './push.js';
 import { S, onChange, loadAll, hooks, dbal, sbal, insert, update, remove, createOrder, setStatus, assign, rpc, run } from './store.js';
 import { invInner, INV_CSS, printInvoice, invText, collected } from './invoice.js';
 
@@ -13,7 +14,7 @@ const COMP_TYPES = ['تأخير', 'طلب ناقص', 'سلوك المندوب', 
 const ROLE = { pending: 'بانتظار الموافقة', admin: 'مدير', dispatcher: 'موظف إدارة', driver: 'مندوب' };
 
 let me = null, ready = false;
-const ui = { view: 'dashboard', nav: false, filter: 'all', q: '', shop: 'all', period: 'today', rp: '7', dq: '', sq: '', sheet: null, detail: null, cancelOpen: false, confirm: '' };
+const ui = { view: 'dashboard', nav: false, filter: 'all', q: '', shop: 'all', period: 'today', rp: '7', dq: '', sq: '', sheet: null, detail: null, cancelOpen: false, confirm: '', push: 'off' };
 const navItems = () => NAV.filter((n) => !n[3] || me.role === 'admin');
 
 // ---------------------------------------------------------------- حسابات مالية للعرض
@@ -79,7 +80,7 @@ function shell() {
   const tab = `<nav class="tabbar">${main.map((n) => nb(n, 'tab')).join('')}<button type="button" class="tab${restOn ? ' on' : ''}" data-act="openNav">${icon('menu')}<span>المزيد</span></button></nav>`;
   const more = ui.nav ? `<div class="scrim mob" data-act="closeNav"></div><div class="more">${rest.map((n) => nb(n, 'navb')).join('')}<button type="button" class="navb" data-act="logout"><span>تسجيل الخروج</span></button></div>` : '';
   const title = (items.find((n) => n[0] === ui.view) || items[0])[1];
-  const hero = heroHtml('السماوة · على الفرات', title, `<button type="button" class="iconb" data-act="theme" aria-label="الثيم">${icon('moon')}</button>`,
+  const hero = heroHtml('السماوة · على الفرات', title, `<button type="button" class="iconb${ui.push === 'on' ? ' on' : ''}" data-act="push" aria-label="تنبيهات الخلفية" title="${esc(pushHint(ui.push))}">${icon('bell')}</button><button type="button" class="iconb" data-act="theme" aria-label="الثيم">${icon('moon')}</button>`,
     `<div class="row between" style="margin-top:10px"><span class="clock num" id="clock">${clockStr()}</span><button type="button" class="btn s sw${c.accepting ? ' on' : ''}" data-act="toggleAccept"><i></i>${c.accepting ? 'الطلبات شغالة' : 'الطلبات متوقفة'}</button></div>`);
   const v = (VIEWS[ui.view] || VIEWS.dashboard)();
   return `<div class="shell">${rail}<div class="main">${hero}${v}</div>${tab}${more}${ui.view === 'orders' || ui.view === 'dashboard' ? `<button type="button" class="fab" data-act="newOrder">${icon('plus')} طلب جديد</button>` : ''}</div>`;
@@ -370,6 +371,12 @@ const ACT = {
   go(d) { ui.view = d.v; ui.nav = false; ui.confirm = ''; location.hash = d.v; render(); },
   openNav() { ui.nav = true; render(); }, closeNav() { ui.nav = false; render(); },
   theme: toggleTheme, logout,
+  async push() {
+    if (ui.push === 'on') { await disablePush(); toast('تم إيقاف تنبيهات هذا الجهاز'); }
+    else if (ui.push === 'off') { try { await enablePush(); toast('تم تفعيل التنبيهات على هذا الجهاز'); } catch (e) { toast('تعذر تفعيل التنبيهات: ' + (e.message || e), true); } }
+    else { toast(pushHint(ui.push), true); return; }
+    await refreshPush();
+  },
   async toggleAccept() { await update('settings', 1, { accepting: !S.cfg.accepting }, S.cfg.accepting ? 'تم إيقاف استقبال الطلبات' : 'تم تشغيل استقبال الطلبات'); },
   filter(d) { ui.filter = d.v; render(); }, rp(d) { ui.rp = d.v; render(); },
   open(d) { ui.detail = d.id; ui.cancelOpen = false; ui.sheet = 'detail'; renderDetail(); },
@@ -437,6 +444,7 @@ setInterval(() => { const c = $('clock'); if (c) c.textContent = clockStr(); }, 
 setInterval(() => { if (ui.view === 'dashboard') render(); }, 30000);
 
 // ---------------------------------------------------------------- التشغيل
+async function refreshPush() { ui.push = await pushState(); setPushActive(ui.push === 'on'); render(); }
 (async function main() {
   me = null;
   const r = await boot(root, { allow: ['admin', 'dispatcher'], home: 'driver/', title: 'مركز توصيل السماوة' });
@@ -447,6 +455,6 @@ setInterval(() => { if (ui.view === 'dashboard') render(); }, 30000);
   hooks.onOrderInsert = (o) => { if (!ready || o.createdBy === me.id) return; toast('طلب جديد #' + o.no); beep(); notify('طلب جديد #' + o.no, o.customer + ' · ' + (o.areaName || '')); };
   const h = location.hash.slice(1); if (navItems().some((n) => n[0] === h)) ui.view = h;
   ready = true; onChange(() => { render(); if (ui.view === 'dashboard') updateMap(); });
-  document.addEventListener('click', () => { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); }, { once: true });
+  refreshPush(); syncPush();
   render();
 })();
