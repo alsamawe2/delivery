@@ -36,8 +36,8 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          # Upload entire repository
-          path: '.'
+          # ننشر الواجهة فقط (بدون ملفات الاختبار والـ SQL)
+          path: 'server/web'
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
